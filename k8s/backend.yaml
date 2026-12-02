@@ -1,0 +1,87 @@
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: cybertrack-backend
+spec:
+  replicas: 1
+  selector:
+    matchLabels:
+      app: cybertrack-backend
+  template:
+    metadata:
+      labels:
+        app: cybertrack-backend
+    spec:
+      containers:
+        - name: backend
+          image: docker.io/library/cybertrack-backend:latest
+          imagePullPolicy: Never
+          ports:
+            - containerPort: 5000
+          env:
+            - name: NODE_ENV
+              value: "production"
+            - name: HOST
+              value: "0.0.0.0"
+            - name: PORT
+              value: "5000"
+            - name: TRUST_PROXY_HOPS
+              value: "1"
+            - name: MONGODB_DATABASE
+              value: "cybertrack_db"
+            - name: MONGO_APP_USERNAME
+              valueFrom:
+                secretKeyRef:
+                  name: cybertrack-secrets
+                  key: MONGO_APP_USERNAME
+            - name: MONGO_APP_PASSWORD
+              valueFrom:
+                secretKeyRef:
+                  name: cybertrack-secrets
+                  key: MONGO_APP_PASSWORD
+            - name: MONGODB_URI
+              value: "mongodb://$(MONGO_APP_USERNAME):$(MONGO_APP_PASSWORD)@172.18.0.10:27017/cybertrack_db?authSource=cybertrack_db"
+            - name: JWT_SECRET
+              valueFrom:
+                secretKeyRef:
+                  name: cybertrack-secrets
+                  key: JWT_SECRET
+            - name: CORS_ORIGIN
+              valueFrom:
+                secretKeyRef:
+                  name: cybertrack-secrets
+                  key: CORS_ORIGIN
+          readinessProbe:
+            httpGet:
+              path: /api/health
+              port: 5000
+            initialDelaySeconds: 15
+            periodSeconds: 10
+            timeoutSeconds: 5
+          livenessProbe:
+            httpGet:
+              path: /api/health
+              port: 5000
+            initialDelaySeconds: 30
+            periodSeconds: 20
+            timeoutSeconds: 5
+          resources:
+            requests:
+              memory: "128Mi"
+              cpu: "100m"
+            limits:
+              memory: "512Mi"
+              cpu: "500m"
+---
+apiVersion: v1
+kind: Service
+metadata:
+  name: backend
+spec:
+  selector:
+    app: cybertrack-backend
+  ports:
+    - name: http
+      port: 5000
+      targetPort: 5000
+  type: ClusterIP
